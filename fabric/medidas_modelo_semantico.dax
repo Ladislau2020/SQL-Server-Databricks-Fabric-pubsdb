@@ -1,0 +1,22 @@
+// Medidas do modelo semântico feito à mão (caminho 3).
+// No Power BI: vista de consulta DAX, cola isto, corre, e escolhe "Update model with changes".
+//
+// Relações, todas de muitos para um:
+//   fct_vendas[product_id]     -> dim_produto[product_id]
+//   fct_vendas[customer_id]    -> dim_cliente[customer_id]
+//   fct_vendas[employee_id]    -> dim_vendedor[employee_id]
+//   fct_vendas[data_encomenda] -> dim_data[data]   (ativa)
+//   fct_vendas[data_expedicao] -> dim_data[data]   (inativa, usada por Receita Expedida)
+DEFINE
+    MEASURE fct_vendas[Receita] = SUM ( fct_vendas[valor_liquido] )
+    MEASURE fct_vendas[Receita Expedida] =
+        CALCULATE ( [Receita], USERELATIONSHIP ( fct_vendas[data_expedicao], dim_data[data] ) )
+    MEASURE fct_vendas[Encomendas] = DISTINCTCOUNT ( fct_vendas[order_id] )
+    MEASURE fct_vendas[Unidades] = SUM ( fct_vendas[quantidade] )
+    MEASURE fct_vendas[Descontos] = SUM ( fct_vendas[valor_bruto] ) - [Receita]
+    MEASURE fct_vendas[Ticket Medio] = DIVIDE ( [Receita], [Encomendas] )
+    MEASURE fct_vendas[Receita Ano Anterior] = CALCULATE ( [Receita], DATEADD ( dim_data[data], -1, YEAR ) )
+
+EVALUATE
+SUMMARIZECOLUMNS ( dim_data[ano], "Receita", [Receita], "Receita Expedida", [Receita Expedida], "Encomendas", [Encomendas] )
+ORDER BY dim_data[ano]

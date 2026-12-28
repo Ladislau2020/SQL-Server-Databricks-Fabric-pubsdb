@@ -1,0 +1,48 @@
+version: 0.2.0.dev0
+name: vendas
+description: Vendas da Northwind. As mesmas regras da stored procedure e da metric view do Databricks.
+datasets:
+  - name: vendas
+    source: dbo.fct_vendas
+    description: Uma linha por produto em cada encomenda.
+  - name: produtos
+    source: dbo.dim_produto
+    description: Produtos com categoria e fornecedor.
+  - name: clientes
+    source: dbo.dim_cliente
+    description: Clientes, sem dados pessoais.
+  - name: vendedores
+    source: dbo.dim_vendedor
+    description: Vendedores.
+  - name: datas
+    source: dbo.dim_data
+    description: Calendário. Está ligado à data da encomenda.
+relationships:
+  - name: vendas_produtos
+    from: vendas
+    to: produtos
+    from_columns:
+      - product_id
+    to_columns:
+      - product_id
+  - name: vendas_clientes
+    from: vendas
+    to: clientes
+    from_columns:
+      - customer_id
+    to_columns:
+      - customer_id
+  - name: vendas_vendedores
+    from: vendas
+    to: vendedores
+    from_columns:
+      - employee_id
+    to_columns:
+      - employee_id
+  - name: vendas_datas
+    from: vendas
+    to: datas
+    from_columns:
+      - data_encomenda
+    to_columns:
+      - data

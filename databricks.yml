@@ -1,0 +1,25 @@
+bundle:
+  name: pubsdb-lakehouse
+
+include:
+  - resources/*.yml
+
+variables:
+  catalogo:
+    description: Catálogo do Unity Catalog deste ambiente
+
+targets:
+  dev:
+    mode: development # prefixa os nomes com o teu utilizador e põe os agendamentos em pausa
+    default: true
+    variables:
+      catalogo: pubsdb_dev
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalogo: pubsdb_prod
+    # Em produção, corre com um service principal e não com a tua conta:
+    # run_as:
+    #   service_principal_name: "<application-id>"

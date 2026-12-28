@@ -1,0 +1,13 @@
+# Nunca publicar: dados da máquina, estado do extrator e credenciais
+*.bacpac
+*.bak
+*.mdf
+*.ldf
+extrator/estado*.json
+extrator/saida/
+.databrickscfg
+.env
+.databricks/
+.venv/
+__pycache__/
+.pytest_cache/

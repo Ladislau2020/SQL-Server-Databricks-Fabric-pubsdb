@@ -1,0 +1,108 @@
+# Contrato de dados da pubsdb. É a única lista de tabelas do projeto: o extrator, a Bronze, a Silver e os testes leem daqui.
+#
+# chaves:  vazio = tabela sem chave primária. O Change Tracking não funciona, por isso é copiada inteira de cada vez.
+# excluir: colunas que não saem do SQL Server (imagens sem uso analítico).
+# pessoais: colunas com dados pessoais. Não chegam à Gold.
+#
+# CustomerCustomerDemo e CustomerDemographics ficam de fora: estão vazias.
+# Atenção: "Employees" (Northwind) e "employee" (pubs) são tabelas diferentes. Daí os prefixos nw_ e pubs_.
+tabelas:
+  - {origem: "Categories", destino: nw_categories, chaves: [CategoryID], excluir: [Picture], pessoais: []}
+  - {origem: "Customers", destino: nw_customers, chaves: [CustomerID], excluir: [], pessoais: [ContactName, Address, Phone, Fax]}
+  - {origem: "Employees", destino: nw_employees, chaves: [EmployeeID], excluir: [Photo], pessoais: [BirthDate, Address, HomePhone, Notes]}
+  - {origem: "EmployeeTerritories", destino: nw_employee_territories, chaves: [EmployeeID, TerritoryID], excluir: [], pessoais: []}
+  - {origem: "Orders", destino: nw_orders, chaves: [OrderID], excluir: [], pessoais: [ShipName, ShipAddress]}
+  - {origem: "Order Details", destino: nw_order_details, chaves: [OrderID, ProductID], excluir: [], pessoais: []}
+  - {origem: "Products", destino: nw_products, chaves: [ProductID], excluir: [], pessoais: []}
+  - {origem: "Region", destino: nw_region, chaves: [RegionID], excluir: [], pessoais: []}
+  - {origem: "Shippers", destino: nw_shippers, chaves: [ShipperID], excluir: [], pessoais: []}
+  - {origem: "Suppliers", destino: nw_suppliers, chaves: [SupplierID], excluir: [], pessoais: [ContactName, Address, Phone, Fax]}
+  - {origem: "Territories", destino: nw_territories, chaves: [TerritoryID], excluir: [], pessoais: []}
+  - {origem: "authors", destino: pubs_authors, chaves: [au_id], excluir: [], pessoais: [au_id, phone, address]}
+  - {origem: "publishers", destino: pubs_publishers, chaves: [pub_id], excluir: [], pessoais: []}
+  - {origem: "pub_info", destino: pubs_pub_info, chaves: [pub_id], excluir: [logo], pessoais: []}
+  - {origem: "titles", destino: pubs_titles, chaves: [title_id], excluir: [], pessoais: []}
+  - {origem: "titleauthor", destino: pubs_titleauthor, chaves: [au_id, title_id], excluir: [], pessoais: [au_id]}
+  - {origem: "stores", destino: pubs_stores, chaves: [stor_id], excluir: [], pessoais: []}
+  - {origem: "sales", destino: pubs_sales, chaves: [stor_id, ord_num, title_id], excluir: [], pessoais: []}
+  - {origem: "jobs", destino: pubs_jobs, chaves: [job_id], excluir: [], pessoais: []}
+  - {origem: "employee", destino: pubs_employee, chaves: [emp_id], excluir: [], pessoais: [fname, lname]}
+  - {origem: "roysched", destino: pubs_roysched, chaves: [], excluir: [], pessoais: []}
+  - {origem: "discounts", destino: pubs_discounts, chaves: [], excluir: [], pessoais: []}
+
+# Testes de paridade: o mesmo pedido feito ao SQL Server e ao Databricks tem de dar o mesmo resultado.
+# chave e metricas são posições das colunas (a começar em 0), iguais nos dois lados.
+# Sem métricas, compara-se quantas vezes aparece cada linha.
+paridade:
+  - caso: byroyalty_100
+    origem: "EXEC dbo.byroyalty @percentage = 100"
+    destino: "SELECT * FROM gold.byroyalty(100)"
+    chave: [0]
+    metricas: []
+  - caso: cust_order_hist_ALFKI
+    origem: "EXEC dbo.CustOrderHist @CustomerID = N'ALFKI'"
+    destino: "SELECT * FROM gold.cust_order_hist('ALFKI')"
+    chave: [0]
+    metricas: [1]
+  - caso: cust_orders_detail_10248
+    origem: "EXEC dbo.CustOrdersDetail @OrderID = 10248"
+    destino: "SELECT * FROM gold.cust_orders_detail(10248)"
+    chave: [0]
+    metricas: [1, 2, 3, 4]
+  - caso: cust_orders_orders_ALFKI
+    origem: "EXEC dbo.CustOrdersOrders @CustomerID = N'ALFKI'"
+    destino: "SELECT * FROM gold.cust_orders_orders('ALFKI')"
+    chave: [0, 1, 2, 3]
+    metricas: []
+  - caso: employee_sales_by_country_1997
+    origem: "EXEC dbo.[Employee Sales by Country] @Beginning_Date = '19970101', @Ending_Date = '19971231'"
+    destino: "SELECT * FROM gold.employee_sales_by_country(DATE '1997-01-01', DATE '1997-12-31')"
+    chave: [0, 1, 2, 3, 4]
+    metricas: [5]
+  - caso: sales_by_year_1997
+    origem: "EXEC dbo.[Sales by Year] @Beginning_Date = '19970101', @Ending_Date = '19971231'"
+    destino: "SELECT * FROM gold.sales_by_year(DATE '1997-01-01', DATE '1997-12-31')"
+    chave: [0, 1, 3]
+    metricas: [2]
+  - caso: sales_by_category_beverages_1997
+    origem: "EXEC dbo.SalesByCategory @CategoryName = N'Beverages', @OrdYear = N'1997'"
+    destino: "SELECT * FROM gold.sales_by_category('Beverages', '1997')"
+    chave: [0]
+    metricas: [1]
+  - caso: sales_by_category_ano_invalido   # a procedure troca, sem avisar, qualquer ano desconhecido por 1998
+    origem: "EXEC dbo.SalesByCategory @CategoryName = N'beverages', @OrdYear = N'2026'"
+    destino: "SELECT * FROM gold.sales_by_category('beverages', '2026')"
+    chave: [0]
+    metricas: [1]
+  - caso: ten_most_expensive_products
+    origem: "EXEC dbo.[Ten Most Expensive Products]"
+    destino: "SELECT * FROM gold.ten_most_expensive_products()"
+    chave: [0]
+    metricas: [1]
+  - caso: reptq1
+    origem: "EXEC dbo.reptq1"
+    destino: "SELECT * FROM gold.reptq1()"
+    chave: [0]
+    metricas: [1]
+    tolerancia: 0.0001   # média de money: o arredondamento da 4.ª casa pode variar
+  - caso: reptq2
+    origem: "EXEC dbo.reptq2"
+    destino: "SELECT * FROM gold.reptq2()"
+    chave: [0, 1]
+    metricas: [2]
+  - caso: reptq3_business
+    origem: "EXEC dbo.reptq3 @lolimit = 5, @hilimit = 20, @type = 'business'"
+    destino: "SELECT * FROM gold.reptq3(5, 20, 'business')"
+    chave: [0, 1]
+    metricas: [2]
+  # A camada semântica também é testada: a metric view contra as views do SQL Server.
+  - caso: metrica_receita_expedida_1997
+    origem: "SELECT CategoryName, CategorySales FROM dbo.[Category Sales for 1997]"
+    destino: "SELECT categoria, MEASURE(receita) FROM gold.metricas_vendas WHERE ano_expedicao = 1997 GROUP BY categoria"
+    chave: [0]
+    metricas: [1]
+  - caso: metrica_receita_encomendada_1997
+    origem: "SELECT CategoryName, SUM(ProductSales) FROM dbo.[Sales by Category] GROUP BY CategoryName"
+    destino: "SELECT categoria, MEASURE(receita) FROM gold.metricas_vendas WHERE ano_encomenda = 1997 GROUP BY categoria"
+    chave: [0]
+    metricas: [1]

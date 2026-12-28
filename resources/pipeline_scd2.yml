@@ -1,0 +1,11 @@
+resources:
+  pipelines:
+    clientes_scd2:
+      name: pubsdb_clientes_scd2
+      catalog: ${var.catalogo}
+      schema: silver
+      serverless: true
+      continuous: false
+      libraries:
+        - file:
+            path: ../pipelines/clientes_scd2.sql

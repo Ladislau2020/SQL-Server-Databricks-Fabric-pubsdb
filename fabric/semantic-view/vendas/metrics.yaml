@@ -1,0 +1,39 @@
+version: 0.2.0.dev0
+name: vendas
+metrics:
+  - name: Receita
+    description: Valor depois do desconto, por data de encomenda.
+    expression:
+      dialects:
+        - dialect: DAX
+          expression: "SUM('vendas'[valor_liquido])"
+  - name: Receita Expedida
+    description: A mesma receita, contada na data de expedição. É a definição da view Category Sales for 1997.
+    expression:
+      dialects:
+        - dialect: DAX
+          expression: "CALCULATE([Receita], REMOVEFILTERS('datas'), TREATAS(VALUES('datas'[data]), 'vendas'[data_expedicao]))"
+  - name: Encomendas
+    description: Número de encomendas.
+    expression:
+      dialects:
+        - dialect: DAX
+          expression: "DISTINCTCOUNT('vendas'[order_id])"
+  - name: Unidades
+    description: Unidades vendidas.
+    expression:
+      dialects:
+        - dialect: DAX
+          expression: "SUM('vendas'[quantidade])"
+  - name: Descontos
+    description: Valor total dos descontos.
+    expression:
+      dialects:
+        - dialect: DAX
+          expression: "SUM('vendas'[valor_bruto]) - SUM('vendas'[valor_liquido])"
+  - name: Ticket Medio
+    description: Receita por encomenda.
+    expression:
+      dialects:
+        - dialect: DAX
+          expression: "DIVIDE([Receita], [Encomendas])"
