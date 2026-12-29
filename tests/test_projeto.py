@@ -1,5 +1,7 @@
 """Testes que correm sem SQL Server, sem Databricks e sem Fabric."""
 import io
+import json
+import re
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
@@ -13,6 +15,7 @@ import yaml
 from comum.contrato import ler_contrato, snake
 from comum.paridade import comparar, para_longo
 from comum.sqlgen import sql_merge_silver, sql_origem_silver
+from comum.vigia import avaliar, cartao_teams
 from extrator.extrair import extrair, para_parquet, sql_cdc, sql_ct, tipo_arrow
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -159,3 +162,52 @@ def test_paridade_apanha_linhas_em_falta():
     a = para_longo("c", [("x",), ("y",), ("x",)], [0], [])   # o x repete-se, como os autores em byroyalty
     assert a == [("c", "x", "linhas", Decimal(2)), ("c", "y", "linhas", Decimal(1))]
     assert comparar(a, a[:1]) == [("y", "linhas", Decimal(1), "em falta")]
+
+
+# ---------- Data Factory ----------
+
+def _sql(nome):
+    return (RAIZ / "origem-sql" / nome).read_text(encoding="utf-8")
+
+
+def test_tabelas_do_adf_iguais_ao_contrato():
+    bloco = _sql("04_controlo_adf.sql").split("INSERT INTO ctl.tabelas (origem, destino) VALUES")[1].split("GO")[0]
+    pares = set(re.findall(r"\(N'([^']+)', N'([^']+)'\)", bloco))
+    assert pares == {(t["origem"], t["destino"]) for t in ler_contrato()["tabelas"]}
+
+
+def test_paridade_do_adf_tem_os_mesmos_casos_metricas_e_parametros():
+    proc = _sql("04_controlo_adf.sql").split("PROCEDURE ctl.usp_paridade")[1].split("\nGO")[0]
+    for p in ler_contrato()["paridade"]:
+        assert f"'{p['caso']}'" in proc, p["caso"]
+        insert = proc.split(f"'{p['caso']}'")[1].split(";")[0]
+        assert set(re.findall(r"'(m\d+|linhas)'", insert)) == ({f"m{i}" for i in p["metricas"]} or {"linhas"}), p["caso"]
+        if p["origem"].startswith("EXEC"):
+            assert p["origem"] in proc, p["origem"]   # a mesma chamada, com os mesmos parâmetros
+
+
+def test_pipeline_so_confirma_no_fim():
+    p = json.loads((RAIZ / "adf" / "pipeline.json").read_text(encoding="utf-8"))["properties"]
+    ordem = {a["name"]: [d["activity"] for d in a.get("dependsOn", [])] for a in p["activities"]}
+    assert ordem == {"Plano": [], "Cada tabela": ["Plano"], "Paridade": ["Cada tabela"], "Confirmar": ["Paridade"]}
+    bicep = (RAIZ / "infra" / "main.bicep").read_text(encoding="utf-8")
+    refs = set(re.findall(r'"referenceName": "(\w+)"', json.dumps(p)))
+    assert all(f"name: '{r}'" in bicep for r in refs)
+
+
+def test_nenhuma_palavra_passe_no_repositorio():
+    for sql in (RAIZ / "origem-sql").glob("*.sql"):
+        for valor in re.findall(r"PASSWORD\s*=\s*'([^']*)'", sql.read_text(encoding="utf-8")):
+            assert valor.startswith("<"), sql.name
+
+
+# ---------- Vigia ----------
+
+@pytest.mark.parametrize("horas, paridade, certo, texto", [
+    (3, True, True, "Tudo certo"), (3, False, False, "paridade falhou"),
+    (40, True, False, "Sem dados novos"), (None, False, False, "Ainda não há"),
+])
+def test_vigia(horas, paridade, certo, texto):
+    ok, msg = avaliar(horas, paridade)
+    assert ok is certo and texto in msg
+    json.dumps(cartao_teams(ok, msg, "dev"))

@@ -1,0 +1,34 @@
+# Depois de um pull request entrar no main: testa, espera por aprovação e publica em produção.
+# A aprovação vem do ambiente "prod" (Settings > Environments > prod > Required reviewers).
+# Não há nenhuma palavra-passe aqui: o GitHub troca um token de curta duração com o Databricks (OIDC).
+name: publicar
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publicar-prod
+  cancel-in-progress: false
+jobs:
+  testes:
+    uses: ./.github/workflows/ci.yml
+  prod:
+    needs: testes
+    # Enquanto não configurares a variável do repositório, este passo é saltado
+    if: ${{ vars.DATABRICKS_HOST != '' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DATABRICKS_AUTH_TYPE: github-oidc
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      BUNDLE_VAR_email_alertas: ${{ secrets.EMAIL_ALERTAS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - run: databricks bundle validate -t prod
+      - run: databricks bundle deploy -t prod

@@ -2,6 +2,11 @@
 
 | Sintoma | Causa provável | O que fazer |
 |---|---|---|
+| Data Factory: runtime *offline* | A tua máquina está desligada ou suspensa | Liga-a. O runtime volta sozinho. Depois corre a pipeline à mão |
+| Data Factory: erro de JRE ou `JAVA_HOME` | Falta o Java de 64 bits | Instala-o e reinicia o runtime |
+| Data Factory: `Cannot connect to SQL Server` | TCP/IP desligado, ou só autenticação do Windows | Missão 2, passo 2 |
+| Data Factory: sem acesso ao Key Vault | As permissões demoram uns minutos a propagar | Espera 10 minutos e tenta outra vez |
+| Vigia: *Sem dados novos* | Nada chegou nas últimas 26 horas | Vê primeiro o runtime, depois o agendamento, depois o job |
 | Extrator: `Login failed` | A tua conta do Windows não tem acesso | Dá-lhe `db_datareader` e `VIEW CHANGE TRACKING`, e `EXECUTE` em `dbo` |
 | Extrator: *Snapshot isolation ... not allowed* | Falta `ALLOW_SNAPSHOT_ISOLATION` | Corre `01_change_tracking.sql` |
 | Extrator: *histórico já foi limpo* | Esteve parado mais tempo do que a retenção | Nada: faz uma cópia completa sozinho |
@@ -15,18 +20,18 @@
 
 **Refazer a Silver e a Gold.** Apaga a tabela da Silver e as linhas dela em `controlo.marcas_silver`, corre `02_silver`, e depois `03_gold` com `recalcular_tudo = sim`. A origem não é tocada.
 
-**Copiar tudo outra vez.** `python extrair.py --completo`. A Silver compara e só altera o que for diferente.
+**Copiar tudo outra vez.** Corre a pipeline com `completo = true` ou, no extrator, `python extrair.py --completo`. A Silver compara e só altera o que for diferente.
 
-**Tabela nova.** Junta uma linha a `contrato.yml`. Se usas CDC, junta-a também a `02_cdc.sql`: um teste avisa se te esqueceres.
+**Tabela nova.** Junta uma linha a `contrato.yml` e a `04_controlo_adf.sql`, e também a `02_cdc.sql` se tiver chave primária. Um teste avisa se te esqueceres.
 
 **Mudar uma regra de negócio.** Primeiro o caso de paridade e só depois a função. Regista a data e quem decidiu.
 
 ## Antes de ir para produção numa empresa
 
-- [ ] Service principal para o job (`run_as`) e outro para o extrator, sem contas pessoais
-- [ ] Extrator num servidor e não num portátil, com dono e substituto
-- [ ] Catálogos `dev` e `prod` separados, com `databricks bundle deploy -t prod` só a partir do `main`
-- [ ] Alertas de falha por e-mail no job
+- [ ] Integration runtime em dois servidores e não num portátil, com dono e substituto
+- [ ] Workspaces separados para `dev` e `prod`, e não só catálogos
+- [ ] Rede privada para o armazenamento e o Key Vault
+- [ ] Rotação da palavra-passe do `adf_leitor`, com data marcada
 - [ ] Prazo de conservação dos dados pessoais na Bronze. Um pedido de apagamento tem de chegar também lá
 - [ ] Plano de corte: semanas em paralelo, critério de paridade assinado, e como voltar atrás
 - [ ] Dono de cada métrica, com nome

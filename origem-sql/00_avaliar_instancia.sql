@@ -18,6 +18,6 @@ WHERE DATA_TYPE IN ('image', 'text', 'ntext', 'real', 'float') ORDER BY DATA_TYP
 -- 4. Lógica que vive na base de dados
 SELECT type_desc, COUNT(*) AS quantos FROM sys.objects WHERE type IN ('P', 'V', 'TR', 'FN', 'IF', 'TF') AND is_ms_shipped = 0 GROUP BY type_desc;
 
--- 5. A pergunta que dá nome à série: quanto vendemos em 1997?
+-- 5. A pergunta que dá origem ao projeto: quanto vendemos em 1997?
 SELECT 'por data de expedição' AS definicao, SUM(CategorySales) AS vendas_1997 FROM dbo.[Category Sales for 1997]
 UNION ALL SELECT 'por data de encomenda', SUM(ProductSales) FROM dbo.[Sales by Category];

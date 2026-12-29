@@ -6,6 +6,8 @@
 -- COMMAND ----------
 
 CREATE WIDGET TEXT catalogo DEFAULT 'pubsdb_dev';
+-- Com o Data Factory: abfss://landing@<conta>.dfs.core.windows.net/dev   ·   Com o extrator Python: deixa vazio
+CREATE WIDGET TEXT landing DEFAULT '';
 
 -- COMMAND ----------
 
@@ -17,8 +19,21 @@ CREATE SCHEMA IF NOT EXISTS bronze   COMMENT 'Tudo o que chegou do SQL Server, s
 CREATE SCHEMA IF NOT EXISTS silver   COMMENT 'Estado atual de cada tabela, limpo. Tem dados pessoais: acesso restrito';
 CREATE SCHEMA IF NOT EXISTS gold     COMMENT 'Modelo em estrela, procedures migradas e métricas. Sem dados pessoais';
 CREATE SCHEMA IF NOT EXISTS controlo COMMENT 'Marcas de leitura, execuções e resultados da paridade';
-CREATE VOLUME IF NOT EXISTS bronze.landing     COMMENT 'Onde o extrator deixa os ficheiros';
 CREATE VOLUME IF NOT EXISTS bronze.checkpoints COMMENT 'Estado do Auto Loader';
+
+-- COMMAND ----------
+
+-- MAGIC %python
+-- MAGIC # Volume externo se os ficheiros vierem do Data Factory, volume gerido se vierem do extrator Python
+-- MAGIC cat, landing = dbutils.widgets.get("catalogo"), dbutils.widgets.get("landing").strip()
+-- MAGIC nome = f"`{cat}`.bronze.landing"
+-- MAGIC if landing:
+-- MAGIC     spark.sql(f"CREATE EXTERNAL VOLUME IF NOT EXISTS {nome} LOCATION '{landing}'")
+-- MAGIC else:
+-- MAGIC     spark.sql(f"CREATE VOLUME IF NOT EXISTS {nome}")
+-- MAGIC tipo = spark.sql(f"DESCRIBE VOLUME {nome}").first()["volume_type"]
+-- MAGIC print("Volume landing:", tipo)
+-- MAGIC assert (tipo == "EXTERNAL") == bool(landing), "O volume já existia com outro tipo. Se não tem nada de que precises, apaga-o e corre outra vez."
 
 -- COMMAND ----------
 

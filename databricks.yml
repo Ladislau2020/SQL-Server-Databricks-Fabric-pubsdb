@@ -7,6 +7,10 @@ include:
 variables:
   catalogo:
     description: Catálogo do Unity Catalog deste ambiente
+  pausa:
+    description: PAUSED ou UNPAUSED, para o gatilho e o vigia
+  email_alertas:
+    description: Quem recebe os e-mails de falha. Define-a fora do Git, na variável de ambiente BUNDLE_VAR_email_alertas
 
 targets:
   dev:
@@ -14,12 +18,12 @@ targets:
     default: true
     variables:
       catalogo: pubsdb_dev
+      pausa: PAUSED
   prod:
+    # Publicado pelo GitHub Actions com um service principal. É ele o dono dos jobs, não uma pessoa.
     mode: production
     workspace:
       root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
     variables:
       catalogo: pubsdb_prod
-    # Em produção, corre com um service principal e não com a tua conta:
-    # run_as:
-    #   service_principal_name: "<application-id>"
+      pausa: UNPAUSED

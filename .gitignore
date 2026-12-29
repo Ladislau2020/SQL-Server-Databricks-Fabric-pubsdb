@@ -12,5 +12,5 @@ extrator/saida/
 __pycache__/
 .pytest_cache/
 
-# Notas pessoais de gravação
+# Notas pessoais
 *guiao*.md

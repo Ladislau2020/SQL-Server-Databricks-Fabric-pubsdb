@@ -1,0 +1,107 @@
+{
+  "name": "pl_pubsdb_landing",
+  "properties": {
+    "description": "Pergunta ao SQL Server o que mudou, copia para o ADLS e só no fim confirma o lote.",
+    "concurrency": 1,
+    "parameters": {
+      "ambiente": { "type": "string", "defaultValue": "dev" },
+      "completo": { "type": "bool", "defaultValue": false }
+    },
+    "activities": [
+      {
+        "name": "Plano",
+        "type": "Lookup",
+        "policy": { "timeout": "0.00:10:00", "retry": 2, "retryIntervalInSeconds": 60 },
+        "typeProperties": {
+          "source": {
+            "type": "SqlServerSource",
+            "sqlReaderStoredProcedureName": "[ctl].[usp_plano]",
+            "storedProcedureParameters": {
+              "ambiente": { "type": "String", "value": { "value": "@pipeline().parameters.ambiente", "type": "Expression" } },
+              "completo": { "type": "Boolean", "value": { "value": "@pipeline().parameters.completo", "type": "Expression" } }
+            }
+          },
+          "dataset": { "referenceName": "ds_sqlserver", "type": "DatasetReference" },
+          "firstRowOnly": false
+        }
+      },
+      {
+        "name": "Cada tabela",
+        "type": "ForEach",
+        "dependsOn": [{ "activity": "Plano", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "isSequential": false,
+          "batchCount": 4,
+          "items": { "value": "@activity('Plano').output.value", "type": "Expression" },
+          "activities": [
+            {
+              "name": "Copiar",
+              "type": "Copy",
+              "policy": { "timeout": "0.00:30:00", "retry": 2, "retryIntervalInSeconds": 60 },
+              "typeProperties": {
+                "source": {
+                  "type": "SqlServerSource",
+                  "sqlReaderQuery": { "value": "@item().consulta", "type": "Expression" },
+                  "isolationLevel": "Snapshot"
+                },
+                "sink": { "type": "ParquetSink", "storeSettings": { "type": "AzureBlobFSWriteSettings" }, "formatSettings": { "type": "ParquetWriteSettings" } }
+              },
+              "inputs": [{ "referenceName": "ds_sqlserver", "type": "DatasetReference" }],
+              "outputs": [
+                {
+                  "referenceName": "ds_landing",
+                  "type": "DatasetReference",
+                  "parameters": {
+                    "pasta": { "value": "@concat(pipeline().parameters.ambiente, '/', item().destino)", "type": "Expression" },
+                    "ficheiro": { "value": "@item().ficheiro", "type": "Expression" }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "Paridade",
+        "type": "Copy",
+        "dependsOn": [{ "activity": "Cada tabela", "dependencyConditions": ["Succeeded"] }],
+        "policy": { "timeout": "0.00:30:00", "retry": 2, "retryIntervalInSeconds": 60 },
+        "typeProperties": {
+          "source": {
+            "type": "SqlServerSource",
+            "sqlReaderStoredProcedureName": "[ctl].[usp_paridade]",
+            "storedProcedureParameters": {
+              "lote": { "type": "String", "value": { "value": "@activity('Plano').output.value[0].lote", "type": "Expression" } }
+            }
+          },
+          "sink": { "type": "ParquetSink", "storeSettings": { "type": "AzureBlobFSWriteSettings" }, "formatSettings": { "type": "ParquetWriteSettings" } }
+        },
+        "inputs": [{ "referenceName": "ds_sqlserver", "type": "DatasetReference" }],
+        "outputs": [
+          {
+            "referenceName": "ds_landing",
+            "type": "DatasetReference",
+            "parameters": {
+              "pasta": { "value": "@concat(pipeline().parameters.ambiente, '/paridade')", "type": "Expression" },
+              "ficheiro": { "value": "@concat(activity('Plano').output.value[0].lote, '.parquet')", "type": "Expression" }
+            }
+          }
+        ]
+      },
+      {
+        "name": "Confirmar",
+        "type": "SqlServerStoredProcedure",
+        "dependsOn": [{ "activity": "Paridade", "dependencyConditions": ["Succeeded"] }],
+        "policy": { "timeout": "0.00:10:00", "retry": 2, "retryIntervalInSeconds": 60 },
+        "linkedServiceName": { "referenceName": "ls_sqlserver", "type": "LinkedServiceReference" },
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_confirmar]",
+          "storedProcedureParameters": {
+            "ambiente": { "type": "String", "value": { "value": "@pipeline().parameters.ambiente", "type": "Expression" } },
+            "lote": { "type": "String", "value": { "value": "@activity('Plano').output.value[0].lote", "type": "Expression" } }
+          }
+        }
+      }
+    ]
+  }
+}

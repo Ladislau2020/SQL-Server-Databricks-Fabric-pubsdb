@@ -1,0 +1,20 @@
+resources:
+  jobs:
+    pubsdb_vigia:
+      name: pubsdb_vigia
+      max_concurrent_runs: 1
+      performance_target: STANDARD
+      timeout_seconds: 900
+      parameters:
+        - name: catalogo
+          default: ${var.catalogo}
+      email_notifications:
+        on_failure: ["${var.email_alertas}"]
+      schedule:
+        quartz_cron_expression: "0 0 9 * * ?" # duas horas depois da carga das 7:00
+        timezone_id: Europe/London
+        pause_status: ${var.pausa}
+      tasks:
+        - task_key: vigia
+          notebook_task:
+            notebook_path: ../notebooks/08_vigia.py
